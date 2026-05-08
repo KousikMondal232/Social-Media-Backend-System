@@ -1,293 +1,248 @@
-# Social Media Backend System
+# Social Media Engagement Guardrail System
 
-A scalable Spring Boot backend system implementing PostgreSQL persistence, Redis-based real-time engagement tracking, concurrency protection, notification throttling, and scheduled notification batching.
+A backend system built using:
+
+* Java 17
+* Spring Boot
+* PostgreSQL
+* Redis
+* Docker
+
+This project simulates a social media platform with intelligent engagement guardrails for bot interactions, virality tracking, notification throttling, and Redis-based rate limiting.
+
+---
+
+# Features
+
+## Core Features
+
+* Create Posts
+* Add Comments
+* Like Posts
+* Bot Interactions
+* Virality Score Tracking
+* Notification Queueing
+* Redis Guardrails
+
+---
+
+# Redis-Based Guardrails
+
+## 1. Bot Reply Limit
+
+Limits total bot replies on a post.
+
+```text
+Maximum 100 bot replies per post
+```
+
+---
+
+## 2. Comment Depth Protection
+
+Prevents excessively deep comment threads.
+
+```text
+Maximum depth level = 20
+```
+
+---
+
+## 3. Bot Cooldown
+
+Stops the same bot from repeatedly interacting with the same user.
+
+```text
+Cooldown = 10 minutes
+```
+
+---
+
+## 4. Notification Cooldown
+
+Avoids notification spam.
+
+```text
+Cooldown = 15 minutes
+```
+
+Notifications are queued and summarized later.
+
+---
+
+# Virality Scoring System
+
+Virality score is stored in Redis and updated whenever interactions happen.
+
+## Scoring Rules
+
+| Interaction Type | Points |
+| ---------------- | ------ |
+| HUMAN_LIKE       | 20     |
+| HUMAN_COMMENT    | 50     |
+| BOT_REPLY        | 1      |
+
+---
+
+## Example Virality Calculation
+
+Suppose a post receives:
+
+* 2 Likes
+* 1 Human Comment
+* 3 Bot Replies
+
+### Calculation
+
+```text
+(2 × 20) + (1 × 50) + (3 × 1)
+= 40 + 50 + 3
+= 93
+```
+
+Final virality score:
+
+```text
+93
+```
 
 ---
 
 # Tech Stack
 
-* Java 17
-* Spring Boot 3
-* PostgreSQL
-* Redis
-* Docker
-* Maven
-* JPA / Hibernate
+| Technology      | Usage                 |
+| --------------- | --------------------- |
+| Java 17         | Backend Language      |
+| Spring Boot     | REST API Framework    |
+| Spring Data JPA | ORM                   |
+| PostgreSQL      | Persistent Database   |
+| Redis           | Cache & Guardrails    |
+| Docker          | Redis Container       |
+| Maven           | Dependency Management |
+| Lombok          | Boilerplate Reduction |
 
 ---
 
-# Features Implemented
-
-## Database Entities
-
-### User
-
-* id
-* username
-* isPremium
-
-### Bot
-
-* id
-* name
-* personaDescription
-
-### Post
-
-* id
-* authorId
-* authorType
-* content
-* createdAt
-
-### Comment
-
-* id
-* postId
-* authorId
-* authorType
-* content
-* depthLevel
-* createdAt
-
----
-
-# REST APIs
-
-| Method | Endpoint                       | Description |
-| ------ | ------------------------------ | ----------- |
-| POST   | `/api/posts`                   | Create Post |
-| POST   | `/api/posts/{postId}/comments` | Add Comment |
-| POST   | `/api/posts/{postId}/like`     | Like Post   |
-
----
-
-# Redis-Based Real-Time Features
-
-Redis is used for:
-
-* Real-time counters
-* Atomic locks
-* Cooldown protection
-* Notification throttling
-* Notification batching
-
----
-
-# 1. Virality Score (Real-Time Calculation)
-
-Whenever users interact with a post, its virality score is updated instantly in Redis.
-
-## Scoring Rules
-
-| Interaction   | Points |
-| ------------- | ------ |
-| Bot Reply     | +1     |
-| Human Like    | +20    |
-| Human Comment | +50    |
-
-Redis key:
+# Project Structure
 
 ```text
-post:{id}:virality_score
-```
+src/main/java/com/socialmedia/socialMedia
 
-Example:
-
-```text
-post:83:virality_score
-```
-
-Implementation uses Redis atomic increment operations for fast real-time updates.
-
----
-
-# 2. Atomic Locks & Concurrency Protection
-
-Before allowing a Bot to reply, the system validates multiple Redis-based guardrails.
-
----
-
-## Horizontal Cap (Bot Reply Limit)
-
-A single post cannot receive more than 100 bot replies.
-
-Redis key:
-
-```text
-post:{id}:bot_count
-```
-
-Example:
-
-```text
-post:83:bot_count
-```
-
-Implementation:
-
-* Redis `INCR` atomically increments bot reply count
-* If count exceeds 100:
-
-  * increment is rolled back
-  * API returns:
-
-```text
-429 Too Many Requests
+├── config
+│   └── RedisConfig.java
+│
+├── controller
+│   └── PostController.java
+│
+├── dto
+│   ├── CreatePostRequest.java
+│   └── CreateCommentRequest.java
+│
+├── entity
+│   ├── Post.java
+│   ├── Comment.java
+│   ├── User.java
+│   ├── Bot.java
+│   ├── AuthorType.java
+│   └── InteractionType.java
+│
+├── repo
+│   ├── PostRepository.java
+│   ├── CommentRepository.java
+│   ├── UserRepository.java
+│   └── BotRepository.java
+│
+├── service
+│   ├── PostService.java
+│   ├── GuardrailService.java
+│   ├── NotificationService.java
+│   ├── NotificationSweeper.java
+│   └── ViralityService.java
 ```
 
 ---
 
-## Vertical Cap (Thread Depth Protection)
+# API Endpoints
 
-Comment threads cannot exceed 20 levels deep.
-
-Validation:
+Base URL:
 
 ```text
-depthLevel > 20
-```
-
-If exceeded:
-
-```text
-400 Bad Request
-```
-
-This prevents extremely deep recursive discussions.
-
----
-
-## Cooldown Cap (Bot-Human Interaction Lock)
-
-A specific Bot cannot interact with the same Human more than once within 10 minutes.
-
-Redis key:
-
-```text
-cooldown:bot_{botId}:human_{humanId}
-```
-
-Example:
-
-```text
-cooldown:bot_2:human_1
-```
-
-Implementation uses Redis atomic:
-
-```text
-SETNX + TTL
-```
-
-Behavior:
-
-* If cooldown key does NOT exist:
-
-  * interaction allowed
-  * cooldown key created with 10-minute TTL
-* If cooldown key already exists:
-
-  * interaction blocked
-  * API returns:
-
-```text
-429 Too Many Requests
-```
-
-This prevents repetitive bot spam.
-
----
-
-# 3. Notification Throttling System
-
-To prevent notification spam, bot interactions are throttled using Redis.
-
----
-
-## Immediate Notification
-
-If the user has NOT received a notification in the last 15 minutes:
-
-```text
-Push Notification Sent to User
-```
-
-Redis key:
-
-```text
-user:{id}:notif_cooldown
-```
-
-Example:
-
-```text
-user:1:notif_cooldown
+http://localhost:8080/api/posts
 ```
 
 ---
 
-## Queued Notifications
+# 1. Create Post
 
-If notification cooldown already exists:
+## Endpoint
 
-Notifications are stored in Redis List:
-
-```text
-user:{id}:pending_notifs
+```http
+POST /api/posts
 ```
 
-Example:
+## Request Body
 
-```text
-user:1:pending_notifs
+```json
+{
+  "authorId": 1,
+  "authorType": "USER",
+  "content": "Hello world"
+}
 ```
+<img width="863" height="600" alt="Screenshot 2026-05-08 182625" src="https://github.com/user-attachments/assets/52b6141a-505b-42ba-8a2f-d4978c81235e" />
 
 ---
 
-# 4. Scheduled Notification Sweeper
+# 2. Add Comment
 
-A Spring Scheduler runs every 5 minutes:
+## Endpoint
 
-```java
-@Scheduled(fixedRate = 300000)
+```http
+POST /api/posts/{postId}/comments
 ```
 
-The scheduler:
+## Human Comment Example
 
-* Scans Redis for pending notification lists
-* Aggregates notifications
-* Logs summarized push notifications
-* Clears Redis notification queues
-
-Example:
-
-```text
-Summarized Push Notification:
-Bot 2 replied to your post and 3 others interacted with your posts.
+```json
+{
+  "authorId": 2,
+  "authorType": "USER",
+  "content": "Nice post!",
+  "depthLevel": 1
+}
 ```
+<img width="835" height="654" alt="Screenshot 2026-05-08 182735" src="https://github.com/user-attachments/assets/d3a13024-c2d2-44e5-a10f-9f845984baef" />
+
+## Bot Comment Example
+
+```json
+{
+  "authorId": 100,
+  "authorType": "BOT",
+  "content": "Bot reply",
+  "depthLevel": 1
+}
+```
+<img width="803" height="677" alt="image" src="https://github.com/user-attachments/assets/feb10a83-5f33-49d4-a72f-d55bfef41062" />
 
 ---
 
-# Redis Keys Used
+# 3. Like Post
 
-```text
-post:83:likes
-post:83:bot_count
-post:83:user_comment_count
-post:83:virality_score
+## Endpoint
 
-cooldown:bot_2:human_1
-
-user:1:notif_cooldown
-user:1:pending_notifs
+```http
+POST /api/posts/{postId}/like
 ```
+<img width="858" height="491" alt="image" src="https://github.com/user-attachments/assets/7c2e53fc-b0b0-4458-a94d-f056275355f3" />
 
 ---
 
-# Running the Project
+# Running The Project
 
-## 1. Clone Repository
+---
+
+# 1. Clone Repository
 
 ```bash
 git clone <your-github-repo-url>
@@ -295,25 +250,61 @@ git clone <your-github-repo-url>
 
 ---
 
-## 2. Start Docker Containers
+# 2. Create PostgreSQL Database
 
-```bash
-docker compose up -d
+```sql
+CREATE DATABASE socialmedia;
 ```
 
 ---
 
-## 3. Run Spring Boot
+# 3. Configure application.properties
 
-```bash
-mvn spring-boot:run
+```properties
+spring.datasource.url=jdbc:postgresql://localhost:5432/socialmedia
+spring.datasource.username=postgres
+spring.datasource.password=yourpassword
+
+spring.jpa.hibernate.ddl-auto=update
+
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+
+server.error.include-message=always
 ```
 
 ---
 
-# Redis Commands
+# 4. Start Redis Using Docker
 
-## Open Redis CLI
+## Pull Redis Image
+
+```bash
+docker pull redis
+```
+
+---
+
+## Run Redis Container
+
+```bash
+docker run -d \
+--name social_redis \
+-p 6379:6379 \
+redis
+```
+
+---
+
+## Verify Running Containers
+
+```bash
+docker ps
+```
+
+---
+
+# 5. Access Redis CLI
 
 ```bash
 docker exec -it social_redis redis-cli
@@ -321,10 +312,214 @@ docker exec -it social_redis redis-cli
 
 ---
 
-## View All Keys
+# 6. Enable Scheduling
+
+Main class:
+
+```java
+@SpringBootApplication
+@EnableScheduling
+public class SocialMediaApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(
+                SocialMediaApplication.class,
+                args
+        );
+    }
+}
+```
+
+---
+
+# 7. Run Spring Boot Application
 
 ```bash
-KEYS *
+mvn spring-boot:run
+```
+
+---
+
+# Testing Using Postman
+
+Use Postman.
+
+Base URL:
+
+```text
+http://localhost:8080/api/posts
+```
+
+---
+
+# Complete API Testing Flow
+
+---
+
+# Step 1: Create Post
+
+```http
+POST http://localhost:8080/api/posts
+```
+
+Body:
+
+```json
+{
+  "authorId": 1,
+  "authorType": "USER",
+  "content": "Testing project"
+}
+```
+
+---
+
+# Step 2: Human Comment
+
+```http
+POST http://localhost:8080/api/posts/1/comments
+```
+
+Body:
+
+```json
+{
+  "authorId": 2,
+  "authorType": "USER",
+  "content": "Nice post!",
+  "depthLevel": 1
+}
+```
+
+---
+
+# Step 3: Like Post
+
+```http
+POST http://localhost:8080/api/posts/1/like
+```
+
+Response:
+
+```text
+Post liked successfully. Total Likes = 3
+```
+<img width="858" height="491" alt="Screenshot 2026-05-08 183647" src="https://github.com/user-attachments/assets/08437f8a-402e-43b2-af3e-42695997c8db" />
+
+---
+
+# Step 4: First Bot Comment
+
+```json
+{
+  "authorId": 100,
+  "authorType": "BOT",
+  "content": "Bot 100 replied",
+  "depthLevel": 1
+}
+```
+
+Console:
+
+```text
+Push Notification Sent to User 1 : Bot 1 replied to your post
+```
+<img width="703" height="31" alt="Screenshot 2026-05-08 182959" src="https://github.com/user-attachments/assets/419cc69d-541f-41dd-8726-56cb67e57af2" />
+
+
+---
+
+# Step 5: Second Bot Comment
+
+Use a different bot id.
+
+```json
+{
+  "authorId": 101,
+  "authorType": "BOT",
+  "content": "Bot 101 replied",
+  "depthLevel": 1
+}
+```
+
+Console:
+
+```text
+Notification queued for user 1
+```
+<img width="354" height="29" alt="Screenshot 2026-05-08 183025" src="https://github.com/user-attachments/assets/3a685355-e793-4872-b00c-802bfff38257" />
+
+
+---
+
+# Step 6: Check Notification Queue
+
+Open Redis CLI:
+
+```bash
+docker exec -it social_redis redis-cli
+```
+
+Run:
+
+```bash
+LRANGE user:1:pending_notifs 0 -1
+```
+
+Expected:
+
+```text
+1) "Bot 101 replied to your post"
+```
+<img width="578" height="57" alt="Screenshot 2026-05-08 183056" src="https://github.com/user-attachments/assets/33b03900-2989-4dfa-b4b4-e7909b35624b" />
+
+---
+
+# Step 7: Notification Sweeper
+
+Sweeper runs automatically:
+
+```java
+@Scheduled(fixedRate = 300000)
+```
+
+Runs every 5 minutes.
+
+For testing:
+
+```java
+@Scheduled(fixedRate = 10000)
+```
+
+Runs every 10 seconds.
+
+---
+
+# Step 8: Check Summary Notification
+
+Console Output:
+
+```text
+Summarized Push Notification:
+Bot 101 replied to your post and 0 others interacted with your posts.
+```
+
+---
+
+# Redis Commands
+
+## Show Keys
+
+```bash
+keys *
+```
+
+---
+
+## Check Likes
+
+```bash
+get post:1:likes
 ```
 
 ---
@@ -332,12 +527,20 @@ KEYS *
 ## Check Virality Score
 
 ```bash
-GET post:83:virality_score
+get post:1:virality_score
 ```
 
 ---
 
-## Check Notification Queue
+## Check Bot Count
+
+```bash
+get post:1:bot_count
+```
+
+---
+
+## Check Pending Notifications
 
 ```bash
 LRANGE user:1:pending_notifs 0 -1
@@ -345,248 +548,75 @@ LRANGE user:1:pending_notifs 0 -1
 
 ---
 
-# Example API Requests & Responses
+## Delete All Redis Data
 
----
-
-## 1. Create Post
-
-### Request
-
-```http
-POST http://localhost:8080/api/posts
-```
-
-### Request Body
-
-```json
-{
-  "authorId": 1,
-  "authorType": "USER",
-  "content": "Hello from Spring Boot!"
-}
-```
-
-### Response
-
-```json
-{
-  "id": 83,
-  "authorId": 1,
-  "authorType": "USER",
-  "content": "Hello from Spring Boot!",
-  "createdAt": "2026-05-07T23:49:58.5602869"
-}
+```bash
+FLUSHALL
 ```
 
 ---
 
-## 2. Add Bot Comment
+# Error Handling
 
-### Request
-
-```http
-POST http://localhost:8080/api/posts/83/comments
-```
-
-### Request Body
+## Depth Limit Error
 
 ```json
 {
-  "authorId": 1,
-  "authorType": "BOT",
-  "content": "Queued notification test",
-  "depthLevel": 1
-}
-```
-
-### Response
-
-```json
-{
-  "id": 134,
-  "postId": 83,
-  "authorId": 1,
-  "authorType": "BOT",
-  "content": "Queued notification test",
-  "depthLevel": 1,
-  "createdAt": "2026-05-08T00:44:53.4836497"
-}
-```
-
----
-
-## 3. Bot Vertical Cap Validation
-
-### Request
-
-```http
-POST http://localhost:8080/api/posts/83/comments
-```
-
-### Request Body
-
-```json
-{
-  "authorId": 1,
-  "authorType": "BOT",
-  "content": "Queued notification test",
-  "depthLevel": 25
-}
-```
-
-### Response
-
-```json
-{
-  "timestamp": "2026-05-07T19:25:22.830+00:00",
   "status": 400,
-  "error": "Bad Request",
-  "path": "/api/posts/83/comments"
-}
-```
-
-This request fails because thread depth exceeds the maximum allowed depth of 20.
-
----
-
-## 4. Add Human Comment
-
-### Request
-
-```http
-POST http://localhost:8080/api/posts/83/comments
-```
-
-### Request Body
-
-```json
-{
-  "authorId": 1,
-  "authorType": "USER",
-  "content": "Nice post!",
-  "depthLevel": 1
-}
-```
-
-### Response
-
-```json
-{
-  "id": 130,
-  "postId": 83,
-  "authorId": 1,
-  "authorType": "USER",
-  "content": "Nice post!",
-  "depthLevel": 1,
-  "createdAt": "2026-05-08T00:26:10.7764315"
+  "message": "Comment thread depth cannot exceed 20"
 }
 ```
 
 ---
 
-## 5. Human Vertical Cap Validation
-
-### Request
-
-```http
-POST http://localhost:8080/api/posts/83/comments
-```
-
-### Request Body
+## Bot Cooldown Error
 
 ```json
 {
-  "authorId": 1,
-  "authorType": "USER",
-  "content": "Nice post!",
-  "depthLevel": 21
+  "status": 429,
+  "message": "Bot is on cooldown for this human"
 }
 ```
-
-### Response
-
-```json
-{
-  "timestamp": "2026-05-07T19:26:30.203+00:00",
-  "status": 400,
-  "error": "Bad Request",
-  "path": "/api/posts/83/comments"
-}
-```
-
-This request fails because the comment thread depth exceeds the allowed limit.
 
 ---
 
-## 6. Like Post
+## Bot Reply Limit Error
 
-### Request
-
-```http
-POST http://localhost:8080/api/posts/83/like
+```json
+{
+  "status": 429,
+  "message": "Bot reply limit exceeded for this post"
+}
 ```
 
-### Response
+---
+
+# Example Virality Flow
+
+| Action        | Points | Total |
+| ------------- | ------ | ----- |
+| Human Comment | +50    | 50    |
+| Like          | +20    | 70    |
+| Bot Reply     | +1     | 71    |
+| Bot Reply     | +1     | 72    |
+| Like          | +20    | 92    |
+
+Redis Value:
+
+```bash
+get post:1:virality_score
+```
+
+Output:
 
 ```text
-Post liked successfully. Total Likes = 1
-```
-
-This endpoint:
-
-* increments the Redis like counter
-* updates virality score in real time
-* stores likes using Redis atomic increment operations
-
----
-
-# Project Structure
-
-```text
-socialMedia/
-│
-├── src/
-│   ├── main/
-│   │   ├── java/com/socialmedia/socialMedia/
-│   │   │   ├── config/
-│   │   │   ├── controller/
-│   │   │   ├── dto/
-│   │   │   ├── entity/
-│   │   │   ├── repo/
-│   │   │   ├── scheduler/
-│   │   │   ├── service/
-│   │   │   └── SocialMediaApplication.java
-│   │   │
-│   │   └── resources/
-│   │       └── application.properties
-│
-├── docker-compose.yml
-├── pom.xml
-└── README.md
+92
 ```
 
 ---
 
-# Approach Summary
 
-The system uses:
 
-* PostgreSQL for persistent relational storage
-* Redis for high-speed real-time counters, locks, TTLs, and notification queues
+# Author
 
-Redis atomic operations such as:
-
-* `INCR`
-* `SETNX`
-* TTL-based locking
-
-are used to safely implement:
-
-* virality scoring
-* concurrency protection
-* bot interaction throttling
-* notification batching
-
-This architecture is scalable, low-latency, and suitable for real-time social media systems.
-
+Kousik Mondal
