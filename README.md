@@ -11,6 +11,13 @@ A backend system built using:
 This project simulates a social media platform with intelligent engagement guardrails for bot interactions, virality tracking, notification throttling, and Redis-based rate limiting.
 
 ---
+# 🎥 Demo Video
+
+
+
+https://github.com/user-attachments/assets/369f8bc0-f340-42a4-8ec2-ec29ca0e47a4
+
+
 
 # Features
 
@@ -500,9 +507,10 @@ Runs every 10 seconds.
 Console Output:
 
 ```text
-Summarized Push Notification:
-Bot 101 replied to your post and 0 others interacted with your posts.
+Summarized Push Notification: Bot 3 replied to your post and 0 others interacted with your posts.
 ```
+<img width="1044" height="41" alt="image" src="https://github.com/user-attachments/assets/84bd9bce-8b46-4ef9-a049-ac9ab1899870" />
+
 
 ---
 
